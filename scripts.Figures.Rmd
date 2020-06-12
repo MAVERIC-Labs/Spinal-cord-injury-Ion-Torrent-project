@@ -1,0 +1,293 @@
+---
+title: Spinal cord injury changes the structure and functional potential of gut bacterial
+  and viral communities in a spinal-level dependent manner
+author: "Jingjie Du"
+date: "4/8/2020"
+output:
+  html_document:
+    self_contained: yes 
+    highlight: kate
+    theme: yeti
+    toc: yes
+  pdf_document:
+    keep_tex: yes
+    toc: yes
+  word_document:
+    toc: yes
+---
+
+```{r setup, include=FALSE}
+## knitr options - don't delete!
+knitr::opts_chunk$set(
+  fig.path = "Figures/"
+)
+```
+
+# Objectives / Analyses
+Emerging data indicate that gut dysbiosis causes or contributes to a wide range of human diseases including many comorbidities that develop after traumatic spinal cord injury (SCI). To date, all analyses of SCI-induced gut dysbiosis have used 16S rRNA amplicon sequencing to measure compositional changes in gut bacteria that are then correlated with cellular and molecular biomarkers or clinical outcomes. This technique has several limitations including being susceptible to taxonomic “blindspots”, primer bias, and an inability to profile microbiota functions or identify viruses at all. Conversely, metagenomics can reveal how SCI changes the taxonomic and functional profile of gut microbes and their viruses. Here we use genome- and gene-resolved metagenomics to analyze murine stool samples 21 days after experimental SCI performed at T4 or T10 spinal levels to determine how complete or partial loss of sympathetic tone to the gut, respectively, affects the microbiome (and its functions that feedback to the CNS) relative to control mice receiving laminectomy (Lam) only.
+
+# Results 
+Among bacteria, we recovered 105 medium- to high-quality metagenome-assembled genomes (MAGs), with most (n=96) MAGs representing new bacterial species. Read-mapping revealed that after SCI the relative abundance of beneficial commensals (Lactobacillus johnsonii and CAG-1031 spp) decreased, while potentially pathogenic bacteria (Weissella cibaria, Lactococcus lactis_A and Bacteroides thetaiotaomicron) increased. Functionally, microbial genes encoding proteins for tryptophan, vitamin B6, and folate biosynthesis, essential pathways for central nervous system function, were reduced after SCI. Among viruses, we recovered 1,028 viral populations (approximately species-level taxonomy), which were virtually all novel and expands known murine gut viral species sequence space ~3-fold compared to public databases. Phages of beneficial commensal hosts (CAG-1031, Lactobacillus and Turicibacter) decreased and phages of pathogenic hosts (Weissella, Lactococcus and class Clostridia) increased after SCI. Though all SCI mice had significantly altered microbiomes and viromes, the largest changes occurred in T4 SCI mice, implicating loss of sympathetic tone as a mechanism underlying gut dysbiosis.
+
+```{r}
+library(pracma)
+library(vegan)
+library(dplyr)
+library(data.table)
+library(ggplot2)
+library(RColorBrewer)
+library("affy") 
+library("limma")
+library("multtest")
+library("DESeq2")
+library(scales)
+library(tidyr)
+library("hgu95av2cdf")
+library("pheatmap")
+library("dendextend")
+library(funrar)
+library(edgeR)
+
+setwd("~/Desktop/spinal cord injury project/Ion torrent paper")
+
+Colvec_expedition=read.csv("Color_vector.csv",header=T,row.names=1,sep=",") # Ahmed says: "I don't have this file"
+```
+
+#Figure 1. Intestinal bacterial community composition was disturbed after spinal cord injury
+
+## B. Principal coordinate analysis (PCoA) of Bray-Curtis distances using single copy gene L2
+```{r}
+L2=read.csv("otu_table.L2.csv",header=T,row.names=1,sep=",")
+L2=t(L2) 
+L2=t(L2) 
+#calculate the relative abundances of bacterial strains
+L2_abundances=make_relative(L2)
+
+colvec_all <- c("#999999", "#999999","#999999","#999999","#999999","#E69F00","#E69F00","#E69F00","#E69F00","#E69F00", "#56B4E9","#56B4E9","#56B4E9","#56B4E9","#56B4E9")
+# Applying a log transformation
+d.clr_L2= log2(L2_abundances+1)
+# Calculating Bray-Curtis dissimilarity
+Bray_L2=vegdist(d.clr_L2,"bray")
+# ANOSIM statistics
+L2_anosim=anosim(Bray_L2, permutations = 999, grouping=Colvec_expedition$Zones)
+summary(L2_anosim)
+#ANOSIM statistic R: 0.3973 , Significance: 0.001 
+
+# Applying a non-constrained ordination (PCoA) on the dissimilarity matrix 
+L2_bray=capscale(Bray_L2~-1)
+# Extracting the percentage explained by the first two dimensions and automatically adding them to the axes titles
+L2_bray_eig = eigenvals(L2_bray)
+percentage_variance_explained <- L2_bray_eig / sum(L2_bray_eig)
+sum_percentage_variance_explained <- cumsum(L2_bray_eig / sum(L2_bray_eig))
+xlabel= as.numeric(format(round((percentage_variance_explained[1]*100), 2), nsmall = 2))
+xlabel= sprintf("%.2f %%", xlabel)
+xlabel= paste ("PCo1 (", xlabel, "of variation explained", ")")
+ylabel= as.numeric(format(round((percentage_variance_explained[2]*100), 2), nsmall = 2))
+ylabel= sprintf("%.2f %%", ylabel)
+ylabel= paste ("PCo2 (", ylabel,"of variation explained", ")")
+
+# Plotting the figure
+# Adding the axes, grid, and other aestethics
+plot(L2_bray, type="n", xlab="", xlim=c(-1,1),ylab="", tck = -0.01, mgp = c(3, 0.2, 0), 
+     xaxp  = c(-4, 4, 8), panel.first=grid(col = "white",lty=0))
+title(ylab=ylabel, line=2, cex.lab=1)
+title(xlab=xlabel, line=2, cex.lab=1)
+abline(h=0, v=0, col = "white", lty = 1, lwd = 1.5)
+abline(h=-10:10, v=-10:10, col = "lightgray", lty = "dotted", lwd = 0.5)
+par(lty=2)
+points(L2_bray,cex= 2.5,pch=21, col="black", bg= colvec_all, lwd = 1)
+# Adding a legend
+legend(-2,1, pt.cex=2.5 , pt.lwd = 1, c("Lam", "T10", "T4"), bty = "n", pch = 21, col="black", pt.bg = c("#999999","#E69F00","#56B4E9"), cex = 1.5)
+ordihull(L2_bray,Colvec_expedition$Zones, display = "sites", col = NULL,label=T)
+```
+
+##C.Bray_Curtis dissimalarity between the control group and SCI groups
+```{r}
+Bray_L2_SCI=read.csv("Bray_L2_SCI.csv",header=T,sep=",")
+
+pairwise.wilcox.test(Bray_L2_SCI$Bray_curtis, Bray_L2_SCI$Zones,p.adjust.method = "fdr")
+#p-value = 0.0052
+boxplot_Bray_L2_SCI=ggplot(Bray_L2_SCI,  aes(x=Zones, y=Bray_curtis)) + geom_boxplot(fill=c( "#E69F00", "#56B4E9"))+geom_jitter(width = 0.06)+labs(title=NULL,x=NULL,y =c( "Bray_curtis dissimilarity"))+theme_classic()+geom_point(shape=16,fill="black",size=2)
+
+boxplot_Bray_L2_SCI1=boxplot_Bray_L2_SCI+theme(plot.title = element_text(size = 28,hjust=0.5))+theme(axis.text.x = element_text(color="black",size = 20,face = "bold"))+theme(axis.text.y = element_text(color="black",size = 18),axis.title.y=element_text(size=20))
+#Including boxplots
+p=boxplot_Bray_L2_SCI1+scale_y_continuous(expand = c(0,0), limits=c(0.3,0.9))+geom_segment(y=0.83,yend=0.83,x=1,xend=2)+geom_text(x=1.5,y=0.83,label="**",size=10)+theme(plot.margin=unit(c(1,1,1.5,1.2),"cm"))+theme(axis.title.y = element_text(margin = margin(t = 0, r = 20, b = 0, l = 0)))
+p
+
+```
+
+
+```{r}
+#Read bacterial abundances in phylum level
+phylum_singleM=read.csv("15_ion_annatable_phylum_singleM.csv",header=T,row.names=1,sep=",") 
+phylum_singleM1=t(phylum_singleM)
+phylum_singleM2=as.data.frame(phylum_singleM1)
+phylum_singleM2$Sample=factor(rownames(phylum_singleM2))
+phylum_singleM2_m=melt(phylum_singleM2)
+```
+
+## D.Intestinal bacterial community composition at the phylum level.
+```{r}
+phylum_singleM_p=ggplot(phylum_singleM2_m)+geom_bar(aes(x=Sample,y=value,fill=variable),stat="identity")+labs(title = NULL,x=NULL,y = "Relative abundance")+ scale_y_continuous(limits = c(0,1.00), expand = c(0, 0))+theme_bw()
+
+# legend title, # legend labels
+phylum_singleM_p=phylum_singleM_p+geom_segment(y=0,yend=1.00,x=5.5,xend=5.5)+geom_segment(y=0,yend=1.00,x=10.5,xend=10.5)
+
+phylum_singleM_p+theme(plot.title = element_text(size = 20,hjust=0.5))+scale_x_discrete(labels=c("1","2","3","4","5","6","7","8","9","10","11","12","13","14","15"))+theme(axis.text.x = element_text(color="black",size = 12))+guides(fill=guide_legend(title=NULL))+theme(legend.title = element_text(size=18))+ theme(legend.text = element_text(size=14),legend.position="right")+guides(fill=guide_legend("Phylum"))+scale_fill_brewer(palette = "Set2")
+#On the x-axis, the numbers 1–15 represent individual mice within each group. numbers 1-5 represents Lam, numbers 6-10 represents T10 and numbers 11-15 represents T4
+```
+
+
+```{r}
+##Wilcoxon rank sum test for bacterial phyla
+clin.data <- data.frame(ID = 1:ncol(phylum_singleM), group = rep(c("Lam", "T10","T4"), each=5))
+clin.data
+
+idx_Lam<-sample(which(clin.data $group=="Lam"), 5, replace=FALSE) 
+idx_T10 <- sample(which(clin.data $group=="T10"), 5, replace=FALSE) 
+idx_T4 <- sample(which(clin.data $group=="T4"), 5, replace=FALSE)
+
+#Wilcoxon rank sum test between Lam and T4 at phylum level
+phylum_data_test <- phylum_singleM[,c(idx_Lam, idx_T4)]
+clin.data_phylum_sub <-  data.frame(ID = 1:ncol(phylum_data_test), group = rep(c("Lam","T4"), each=5))
+phylum_data_test1=t(phylum_data_test)
+phylum_data_test2=cbind(phylum_data_test1,clin.data_phylum_sub)
+
+wilcox.test(phylum_data_test2$` p__Bacteroidetes`~phylum_data_test2$group)
+#p-value = 0.22
+wilcox.test(phylum_data_test2$` p__Firmicutes`~phylum_data_test2$group)
+#p-value = 0.8413
+wilcox.test(phylum_data_test2$` p__Firmicutes_A`~phylum_data_test2$group)
+#p-value = 0.1508
+wilcox.test(phylum_data_test2$` p__Actinobacteria`~phylum_data_test2$group)
+#p-value = 0.04653 *
+wilcox.test(phylum_data_test2$` p__Proteobacteria`~phylum_data_test2$group)
+#p-value = 1
+
+##Wilcoxon rank sum test obetween Lam and T10 at phylum level
+phylum_data_test4 <- phylum_singleM[,c(idx_Lam, idx_T10)]
+clin.data_phylum_sub1 <-  data.frame(ID = 1:ncol(phylum_data_test), group = rep(c("Lam","T10"), each=5))
+phylum_data_test5=t(phylum_data_test4)
+phylum_data_test6=cbind(phylum_data_test5,clin.data_phylum_sub1)
+
+wilcox.test(phylum_data_test6$` p__Bacteroidetes`~phylum_data_test6$group)
+#p-value = 1
+wilcox.test(phylum_data_test6$` p__Firmicutes`~phylum_data_test6$group)
+#p-value = 0.03175 *
+wilcox.test(phylum_data_test6$` p__Firmicutes_A`~phylum_data_test6$group)
+#p-value = 0.8413
+wilcox.test(phylum_data_test6$` p__Actinobacteria`~phylum_data_test6$group)
+#p-value = 0.0278 *
+wilcox.test(phylum_data_test6$` p__Proteobacteria`~phylum_data_test6$group)
+# p-value = 0.08326
+```
+
+```{r}
+#Wilcoxon rank sum test corrected by BH
+singleM_phylum=cbind(phylum_singleM1,Colvec_expedition)
+colnames(singleM_phylum)=c("Bacteroidetes","Firmicutes","Firmicutes_A","Actinobacteria","Proteobacteria","Firmicutes_B","others","Zones")
+pairwise.wilcox.test(singleM_phylum$Actinobacteria, singleM_phylum$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_phylum$Firmicutes, singleM_phylum$Zones,p.adjust.method = "fdr")
+```
+
+##E.Boxplots showing the relative abundance of the phyla Firmicutes 
+```{r}
+#Boxplots for Firmicutes
+Firmicutes=ggplot(singleM_phylum, aes(x=Zones, y=Firmicutes)) + geom_boxplot(fill=c("#999999", "#E69F00", "#56B4E9"))+geom_dotplot(binaxis='y', stackdir='center', dotsize=0.6)+labs(title = NULL,x=NULL,y = "Firmicutes \n relative abundances")+theme_classic()
+Firmicutes_boxplot=Firmicutes+theme(plot.title = element_text(size = 20,hjust=0.5))+theme(axis.text.x = element_text(color="black",size = 20))+theme(axis.text.y = element_text(color="black",size = 16),axis.title.y=element_text(size=18))
+Firmicutes_boxplot+scale_y_continuous(expand = c(0,0), limits = c(0,0.25))+geom_segment(y=0.23,yend=0.23,x=1,xend=2)+geom_text(x=1.5,y=0.23,label="*",size=12)+
+  theme(plot.margin=unit(c(1,1,1.5,1.2),"cm"))+theme(axis.title.y = element_text(margin = margin(t = 0, r = 20, b = 0, l = 0)))
+```
+
+##F.Boxplots showing the relative abundance of the phyla Actinobacteria
+```{r}
+Actinobacteria=ggplot(singleM_phylum, aes(x=Zones, y=Actinobacteria)) + geom_boxplot(fill=c("#999999", "#E69F00", "#56B4E9"))+geom_dotplot(binaxis='y', stackdir='center', dotsize=0.6)+labs(title = NULL,x=NULL,y = "Actinobacteria \n relative abundances")+theme_classic()
+Actinobacteria_boxplot=Actinobacteria+theme(plot.title = element_text(size = 20,hjust=0.5))+theme(axis.text.x = element_text(color="black",size = 20))+theme(axis.text.y = element_text(color="black",size = 16),axis.title.y=element_text(size=18))
+Actinobacteria_boxplot+scale_y_continuous(expand = c(0,0), limits = c(0,0.03))+geom_segment(y=0.025,yend=0.025,x=1,xend=2)+geom_text(x=1.5,y=0.025,label="*",size=12)+geom_segment(y=0.027,yend=0.027,x=1,xend=3)+geom_text(x=2,y=0.027,label="*",size=12)+theme(plot.margin=unit(c(1,1,1.5,1.2),"cm"))+theme(axis.title.y = element_text(margin = margin(t = 0, r = 20, b = 0, l = 0)))
+#*p = 0.05 by Wilcoxon rank sum test . Each dot in the boxplot represents an individual mouse sample, and each group (Lam, T4, T10) contains five samples. 
+```
+
+```{r}
+#Read bacterial abundances in genus
+genus_singleM=read.csv("15_ion_annatable_genus_singleM.csv",header=T,row.names=1,sep=",") 
+
+##Wilcoxon rank sum test 
+
+#Lam and T4
+genus_singleM1<- genus_singleM[,c(idx_Lam, idx_T4)]
+clin.sub_genus_singleM1 <-  data.frame(ID = 1:ncol(genus_singleM1), group = rep(c("Lam","T4"), each=5))
+
+fx <- function(x) {
+  res <-wilcox.test(x ~clin.sub_genus_singleM1$group)
+  return(res$p.value)
+}
+genus_singleM.wilcox1 <-apply(as.matrix(genus_singleM1), 1, fx)
+genus_singleM.wilcox1 <- data.frame(genus_singleM.wilcox1 ) 
+colnames(genus_singleM.wilcox1) <- c("p.value")
+write.csv(genus_singleM.wilcox1,file="genus_wilcox0.05_Lam_T4.csv")
+rownames(genus_singleM.wilcox1)[genus_singleM.wilcox1$p.value< 0.01]
+#**,p<0.01, "Turicibacter" ; "Lactobacillus"
+rownames(genus_singleM.wilcox1)[genus_singleM.wilcox1$p.value< 0.05]
+#*,p<0.05, "Ruminococcus_A"; "Bacteroides" ;"Neglecta"; "UBA9475";"Eubacterium_F";" CAG-1031"     
+
+#Lam and T10
+genus_singleM2 <- genus_singleM[,c(idx_Lam, idx_T10)]
+clin.sub_genus_singleM2 <-  data.frame(ID = 1:ncol(genus_singleM2), group = rep(c("Lam","T10"), each=5))
+
+fx <- function(x) {
+  res <-wilcox.test(x ~clin.sub_genus_singleM2$group)
+  return(res$p.value)
+}
+genus_singleM.wilcox2 <-apply(as.matrix(genus_singleM2), 1, fx)
+genus_singleM.wilcox2 <- data.frame(genus_singleM.wilcox2) 
+colnames(genus_singleM.wilcox2) <- c("p.value")
+write.csv(genus_singleM.wilcox2,file="genus_wilcox0.05_Lam_T10.csv")
+rownames(genus_singleM.wilcox2)[genus_singleM.wilcox2$p.value< 0.01]
+#**, p<0.01, "Eubacterium_R"
+rownames(genus_singleM.wilcox2)[genus_singleM.wilcox2$p.value< 0.05]
+#*, p<0.05, "Slackia";"Pseudooceanicola";"Ruminococcus";"Flavonifractor";"Lachnospira";"Clostridium_M";"Turicibacter";"Lactobacillus"
+
+####T4 and T10
+genus_singleM3 <- genus_singleM[,c(idx_T4, idx_T10)]
+clin.sub_genus_singleM3 <-  data.frame(ID = 1:ncol(genus_singleM3), group = rep(c("T4","T10"), each=5))
+
+fx <- function(x) {
+  res <-wilcox.test(x ~clin.sub_genus_singleM3$group)
+  return(res$p.value)
+}
+genus_singleM.wilcox3 <-apply(as.matrix(genus_singleM3), 1, fx)
+genus_singleM.wilcox3 <- data.frame(genus_singleM.wilcox3) 
+colnames(genus_singleM.wilcox3) <- c("p.value")
+write.csv(genus_singleM.wilcox3,file="genus_wilcox0.05_T4_T10.csv")
+rownames(genus_singleM.wilcox3)[genus_singleM.wilcox3$p.value< 0.01]
+#**,p<0.01,  "CAG-791","Eubacterium_I"
+rownames(genus_singleM.wilcox3)[genus_singleM.wilcox3$p.value< 0.05]
+#*,p<0.05, "Weissella","Clostridium_M"
+```
+
+```{r}
+#pairwise.wilcox.test with BH correction
+genus_singleM4=genus_singleM*100
+genus_singleM5=t(genus_singleM4)
+singleM_genus=cbind(genus_singleM5,Colvec_expedition)
+
+pairwise.wilcox.test(singleM_genus$` CAG-1031`, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Lactobacillus, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Turicibacter, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Bacteroides, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Weissella, singleM_genus$Zones,p.adjust.method = "fdr")
+#members in class Clostridia
+pairwise.wilcox.test(singleM_genus$Eubacterium_R, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Eubacterium_F, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$UBA9475, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Neglecta, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Lachnospira, singleM_genus$Zones,p.adjust.method = "fdr")
+#rare genera
+pairwise.wilcox.test(singleM_genus$Clostridium_M, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Eubacterium_I, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$`CAG-791`, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Slackia, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Pseudooceanicola, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Ruminococcus, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Flavonifractor, singleM_genus$Zones,p.adjust.method = "fdr")
+pairwise.wilcox.test(singleM_genus$Ruminococcus_A, singleM_genus$Zones,p.adjust.method = "fdr")
