@@ -10,7 +10,6 @@ for (i in 1:length(read_files)){
    sample <- strapplyc(read_files[i], pattern, simplify = TRUE)
   assembly_Script <- paste("#PBS -N 2_assembly_", sample, "\n",
     "#PBS -m bea
-    #PBS -M dr.ahmed.a.zayed@gmail.com
     #PBS -j oe
     #PBS -A PAA0034
     #PBS -l nodes=1:ppn=28
