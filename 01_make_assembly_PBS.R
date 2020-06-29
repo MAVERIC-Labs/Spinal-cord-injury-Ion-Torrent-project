@@ -1,3 +1,4 @@
+
 setwd("/fs/project/PAS1117/SCI/01_Clean_reads/")
 wd <- getwd()
 outputd <- "/fs/project/PAS1117/SCI/02_Assemblies"
