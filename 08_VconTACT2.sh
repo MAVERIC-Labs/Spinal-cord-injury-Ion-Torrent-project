@@ -5,4 +5,4 @@ cd /fs/project/PAS1117/00_SCI_VconTACT_Jingjie/
 
 singularity run /fs/project/PAS1117/modules/singularity/vContact-Gene2Contig-1.0.0.img -p SCI_viral_contigs_All_GVD_protein.faa -o SCI_viral_contigs_All_GVD_protein.csv -s Prodigal-FAA
 
-singularity run /fs/project/PAS1117/modules/singularity/vConTACT2-0.9.9.simg -r GCA_SCI_IMG_VR_mouse_gut_10kb_protein.faa --rel-mode BLASTP -p GCA_SCI_IMG_VR_mouse_gut_10kb_protein.csv --db ProkaryoticViralRefSeq88-Merged --pcs-mode MCL --vcs-mode ClusterONE -t 28 -f
+singularity run /fs/project/PAS1117/modules/singularity/vConTACT2-0.9.9.simg -r SCI_viral_contigs_All_GVD_protein.faa --rel-mode BLASTP -p SCI_viral_contigs_All_GVD_protein.csv --db ProkaryoticViralRefSeq88-Merged --pcs-mode MCL --vcs-mode ClusterONE -t 28 -f
